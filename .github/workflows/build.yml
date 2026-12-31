@@ -20,10 +20,11 @@ jobs:
       - name: Set up Android SDK
         uses: android-actions/setup-android@v4
 
-      - name: Accept SDK licenses and install packages
+      # Android CLI replaces deprecated sdkmanager (Dec 2026); accepts licenses non-interactively.
+      - name: Install SDK packages
         run: |
-          yes | sdkmanager --licenses
-          sdkmanager "platforms;android-37.1" "build-tools;37.0.0"
+          android --version
+          android --sdk="$ANDROID_HOME" sdk install platforms/android-37.1 build-tools/37.0.0
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v6
