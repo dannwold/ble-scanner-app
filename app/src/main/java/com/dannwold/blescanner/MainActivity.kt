@@ -6,6 +6,7 @@ import android.bluetooth.BluetoothDevice
 import android.bluetooth.BluetoothGatt
 import android.bluetooth.BluetoothGattCallback
 import android.bluetooth.BluetoothGattCharacteristic
+import android.bluetooth.BluetoothGattConnectionSettings
 import android.bluetooth.BluetoothManager
 import android.bluetooth.BluetoothProfile
 import android.bluetooth.le.ScanCallback
@@ -204,7 +205,44 @@ class BleState {
         services = emptyList()
         readValues = emptyMap()
         try {
-            gatt = device.connectGatt(context.applicationContext, false, gattCallback, BluetoothDevice.TRANSPORT_LE)
+            gatt = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.CINNAMON_BUN) {
+                // API 37+ (Android 17): every Context-based connectGatt overload is
+                // deprecated in favour of the settings-object overload. Direct
+                // connect (autoConnect off) over LE, as before; automatic MTU
+                // negotiation is off by default in the old overloads but on by
+                // default here, so disable it to preserve existing behaviour.
+                // Callbacks arrive on the main thread, where the Compose state
+                // they mutate is read.
+                val settings = BluetoothGattConnectionSettings.Builder()
+                    .setTransport(BluetoothDevice.TRANSPORT_LE)
+                    .setAutoConnectEnabled(false)
+                    .setAutomaticMtuEnabled(false)
+                    .build()
+                device.connectGatt(
+                    settings,
+                    context.applicationContext.mainExecutor,
+                    gattCallback
+                )
+            } else {
+                // API 26-36 (minSdk 26): the transport+PHY overload is the
+                // current API on these versions; it is only marked deprecated
+                // from API 37, where the branch above takes over. PHY_LE_1M_MASK
+                // preserves the old overload's implicit 1M PHY, which every BLE
+                // peripheral supports and is all this scanner needs.
+                @Suppress("DEPRECATION")
+                val legacyGatt = device.connectGatt(
+                    context.applicationContext,
+                    false,
+                    gattCallback,
+                    BluetoothDevice.TRANSPORT_LE,
+                    BluetoothDevice.PHY_LE_1M_MASK
+                )
+                legacyGatt
+            }
+            if (gatt == null) {
+                connectionStatus = "Connection to $address could not be started."
+                connectedAddress = null
+            }
         } catch (e: SecurityException) {
             connectionStatus = "Missing BLUETOOTH_CONNECT permission: ${e.message}"
             connectedAddress = null
